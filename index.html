@@ -1099,6 +1099,16 @@ select,input[type=number]{
 </main>
 
 <script>
+// ダッシュボードの一覧・内訳・選択肢に表示するスタッフを、在籍中のメンバー（姓）だけに絞り込む。
+// 集計・計算（分母・件数など）は絞り込みの対象外で、全スタッフ分のデータのまま計算されている。
+// 中断患者リストや新患マトリクスなど、患者1件ごとの明細行の担当Dr/DH表示はこのフィルタの対象外（記録として残す）。
+const ALLOWED_STAFF = new Set([
+  "志村","岡本","江口","斉藤","桜田","野村","妹尾","伊藤","中田","阿部",
+  "小山","新谷","佐藤","千葉","松本","森","中村"
+]);
+function filterAllowedStaff(names){
+  return (names || []).filter(n => ALLOWED_STAFF.has(n));
+}
 function exportCSV(filename, headers, rows){
   const esc = v => `"${String(v).replace(/"/g,'""')}"`;
   const lines = [headers.map(esc).join(",")].concat(rows.map(r=>r.map(esc).join(",")));
@@ -1217,8 +1227,8 @@ document.querySelectorAll(".nav-item").forEach(el=>{
 });
 
 /* ---------- 中断分析 ---------- */
-const drSet = [...new Set(DROPOUT.map(d=>d.dr))].sort();
-const dhSet = [...new Set(DROPOUT.map(d=>d.dh))].sort();
+const drSet = filterAllowedStaff([...new Set(DROPOUT.map(d=>d.dr))]).sort();
+const dhSet = filterAllowedStaff([...new Set(DROPOUT.map(d=>d.dh))]).sort();
 const fDr = document.getElementById("fDr");
 drSet.forEach(v=>{ const o=document.createElement("option"); o.value=v; o.textContent=v; fDr.appendChild(o); });
 const fDh = document.getElementById("fDh");
@@ -1433,7 +1443,8 @@ function calDailyList(){
   return (CALENDAR && CALENDAR.daily) ? CALENDAR.daily : [];
 }
 function calStaffNames(){
-  return (CALENDAR && CALENDAR.staffNames) ? CALENDAR.staffNames : { dr: [], dh: [] };
+  const raw = (CALENDAR && CALENDAR.staffNames) ? CALENDAR.staffNames : { dr: [], dh: [] };
+  return { dr: filterAllowedStaff(raw.dr), dh: filterAllowedStaff(raw.dh) };
 }
 
 const targetEditor = document.getElementById("targetEditor");
@@ -1460,7 +1471,7 @@ function buildTargetEditor(){
 function fullRosterNames(role){
   const fromCalendar = role === "dh" ? calStaffNames().dh : calStaffNames().dr;
   const rosterSource = role === "dh" ? (DH && DH.staff ? DH.staff : []) : (DR && DR.staff ? DR.staff : []);
-  const fromRoster = rosterSource.map(s=>s.name).filter(n=>n && n!=="未指定" && n!=="未定");
+  const fromRoster = filterAllowedStaff(rosterSource.map(s=>s.name).filter(n=>n && n!=="未指定" && n!=="未定"));
   return Array.from(new Set([...fromCalendar, ...fromRoster]));
 }
 function ensureStaffTargets(){
@@ -1572,7 +1583,7 @@ function renderCalendar(){
 
 /* ---- 日別 Dr・DH内訳 ---- */
 function staffBarsHtml(map){
-  const entries = Object.entries(map||{}).filter(([k])=>k!=="未指定"&&k!=="未定").sort((a,b)=>b[1]-a[1]);
+  const entries = Object.entries(map||{}).filter(([k])=>ALLOWED_STAFF.has(k)).sort((a,b)=>b[1]-a[1]);
   if(!entries.length) return `<div style="font-size:12px;color:var(--muted);">データなし</div>`;
   const maxN = Math.max(...entries.map(e=>e[1]));
   return entries.map(([name,n])=>{
@@ -1959,18 +1970,19 @@ if (exportCancelBtn) exportCancelBtn.addEventListener("click", ()=>{
 });
 
 function renderStaffPage(data, tableId, barsId, nameLabel, headId){
+  const staffList = data.staff.filter(s => ALLOWED_STAFF.has(s.name));
   const thead = document.getElementById(headId);
   thead.innerHTML = `<tr><th>${nameLabel}</th><th>現担当患者数</th>` +
     data.months.map(m=>`<th>${parseInt(m.slice(5))}月時点の継続率</th>`).join("") + `<th>中断数</th><th>中断率</th></tr>`;
 
   const tbody = document.getElementById(tableId);
-  const maxRate = Math.max(...data.staff.map(s=>s.dropoutRate));
+  const maxRate = Math.max(...staffList.map(s=>s.dropoutRate));
   // 月別セル: 累計コホート方式。その月までの累計対象人数(n)のうち、現時点で継続来院中(contN)の人数・率を表示する
   function monthlyCellHtml_(cell){
     if (!cell || !cell.n) return `<span style="color:#c3cbdb;">—</span>`;
     return `${cell.rate}%<div style="font-size:10px;color:#9aa7bd;">(${cell.contN}/${cell.n}名)</div>`;
   }
-  tbody.innerHTML = data.staff.map(s=>`
+  tbody.innerHTML = staffList.map(s=>`
     <tr>
       <td><b>${s.name}</b></td>
       <td style="font-weight:700;">${s.currentTotal}名</td>
@@ -1981,7 +1993,7 @@ function renderStaffPage(data, tableId, barsId, nameLabel, headId){
   `).join("");
 
   const bars = document.getElementById(barsId);
-  const barsSorted = data.staff.slice().sort((a,b)=>a.dropoutRate-b.dropoutRate); // 中断率が低い(良い)順に上位表示
+  const barsSorted = staffList.slice().sort((a,b)=>a.dropoutRate-b.dropoutRate); // 中断率が低い(良い)順に上位表示
   bars.innerHTML = dropoutColorLegendHtml() + barsSorted.map(s=>{
     const w = Math.round(s.dropoutRate/maxRate*100);
     const c = dropoutColor(s.dropoutRate);
@@ -2045,10 +2057,11 @@ function renderSPT(){
     sptSvg.innerHTML = sp.join("");
   }
 
-  const maxN = Math.max(...SPT.byDH.map(d=>d.total));
+  const sptByDHFiltered = SPT.byDH.filter(d => ALLOWED_STAFF.has(d.name));
+  const maxN = Math.max(...sptByDHFiltered.map(d=>d.total));
   document.getElementById("sptDHBars").innerHTML =
     `<div class="mock-note" style="margin-bottom:12px;">💡 メンテ系来院（SPT・定期検診・SRP等）のうち最も回数の多いDHを、その患者の担当患者として集計しています（同数の場合は直近の来院を優先）。メンテ系来院が無い場合は最終来院時のDHを使用し、DH未登録の患者は除外しています。</div>` +
-    SPT.byDH.map(d=>`
+    sptByDHFiltered.map(d=>`
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:9px;font-size:12.5px;">
       <div style="width:60px;flex-shrink:0;">${d.name}</div>
       <div style="flex:1;background:#eef1f5;border-radius:5px;overflow:hidden;height:14px;">
@@ -2082,7 +2095,7 @@ function renderSPT(){
     </div>
   `).join("");
 
-  document.getElementById("sptDHRateBars").innerHTML = SPT.byDH.map(d=>`
+  document.getElementById("sptDHRateBars").innerHTML = sptByDHFiltered.map(d=>`
     <div style="margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
         <span><b>${d.name}</b> <span style="color:#6b7fa3;">SPT担当${d.total}名</span></span>
@@ -2108,7 +2121,7 @@ MATRIX.months.forEach(m=>{ const o=document.createElement("option"); o.value=m; 
 const fMatrixStatus = document.getElementById("fMatrixStatus");
 const fMatrixDh = document.getElementById("fMatrixDh");
 if (fMatrixDh) {
-  const dhNames = Array.from(new Set(MATRIX.patients.map(p=>p.dh))).filter(n=>n && n!=="未指定" && n!=="未定").sort();
+  const dhNames = filterAllowedStaff(Array.from(new Set(MATRIX.patients.map(p=>p.dh)))).sort();
   dhNames.forEach(n=>{ const o=document.createElement("option"); o.value=n; o.textContent=n; fMatrixDh.appendChild(o); });
 }
 
@@ -2196,7 +2209,7 @@ const SPT_MATRIX_PAGE_SIZE = 20;
 let sptMatrixPage = 0;
 const fSptMatrixDh = document.getElementById("fSptMatrixDh");
 if (fSptMatrixDh) {
-  const dhNames = Array.from(new Set(SPT_MATRIX.patients.map(p=>p.dh))).filter(n=>n && n!=="未指定" && n!=="未定").sort();
+  const dhNames = filterAllowedStaff(Array.from(new Set(SPT_MATRIX.patients.map(p=>p.dh)))).sort();
   dhNames.forEach(n=>{ const o=document.createElement("option"); o.value=n; o.textContent=n; fSptMatrixDh.appendChild(o); });
 }
 const fSptMatrixStatus = document.getElementById("fSptMatrixStatus");
@@ -2443,8 +2456,8 @@ function renderMenuContBars(){
 
 function renderContinuity(){
   // DH別管理・Dr別管理ページ側の詳細分析(CONTINUITYがあれば表示。ランキング系はサマリー表に統合済みのため削除)
-  if (CONTINUITY && CONTINUITY.drDetail) renderDetailGrid(CONTINUITY.drDetail, "contDrDetailGrid");
-  if (CONTINUITY && CONTINUITY.dhDetail) renderDetailGrid(CONTINUITY.dhDetail, "contDhDetailGrid");
+  if (CONTINUITY && CONTINUITY.drDetail) renderDetailGrid(CONTINUITY.drDetail.filter(s=>ALLOWED_STAFF.has(s.name)), "contDrDetailGrid");
+  if (CONTINUITY && CONTINUITY.dhDetail) renderDetailGrid(CONTINUITY.dhDetail.filter(s=>ALLOWED_STAFF.has(s.name)), "contDhDetailGrid");
   renderMenuContBars();
 
   if (!CONTINUITY || !CONTINUITY.total){
