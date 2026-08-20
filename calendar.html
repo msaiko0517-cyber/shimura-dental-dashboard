@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>志村デンタルクリニック｜予約カレンダー</title>
+<style>
+:root{
+  --base:#c6e2ff;
+  --accent:#5b8def;
+  --bg:#eef6ff;
+  --card:#ffffff;
+  --line:#dceafd;
+  --text:#1b2a4a;
+  --muted:#6b7fa3;
+  --red:#ff6f61;
+  --amber:#ffb703;
+  --green:#1fb383;
+  --green-bg:#e3fbf3;
+  --red-bg:#ffece9;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",-apple-system,BlinkMacSystemFont,sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+}
+main{max-width:960px;margin:0 auto;padding:26px 20px 60px;}
+.page-head{margin-bottom:22px;}
+.page-head h1{font-size:22px;margin:0 0 4px;color:#152246;font-weight:800;}
+.page-head .desc{font-size:12.5px;color:var(--muted);font-weight:600;}
+.period-badge{
+  background:var(--card);border:2px solid var(--base);border-radius:20px;
+  padding:7px 16px;font-size:12px;color:var(--accent);font-weight:700;display:inline-block;margin-top:8px;
+}
+.mock-note{
+  background:#fff4d6;color:#96690a;font-size:12px;padding:10px 16px;border-radius:14px;
+  margin-bottom:18px;border:2px solid #ffe49a;font-weight:600;
+}
+.panel{background:var(--card);border:none;border-radius:18px;padding:20px 22px;margin-bottom:20px;box-shadow:0 3px 14px rgba(91,141,239,.08);}
+.panel h3{font-size:14px;margin:0 0 14px;color:#152246;font-weight:800;}
+.fg{display:flex;flex-direction:column;gap:4px;}
+.fg label{font-size:10.5px;color:var(--muted);font-weight:700;}
+select,input[type=number]{
+  font-size:12.5px;padding:7px 11px;border:2px solid var(--base);border-radius:12px;background:#fff;color:var(--text);min-width:120px;font-weight:600;
+}
+.cal-controls{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
+.legend{display:flex;gap:16px;margin-left:auto;font-size:11px;color:var(--muted);align-items:center;font-weight:700;}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;}
+.dot.ok{background:var(--green);}
+.dot.near{background:var(--amber);}
+.dot.ng{background:var(--red);}
+.dot.none{background:#9aa5c0;}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:9px;}
+.cal-dow{text-align:center;font-size:11px;color:var(--accent);padding-bottom:4px;font-weight:800;}
+.cal-cell{background:var(--card);border:2px solid var(--line);border-radius:14px;min-height:74px;padding:9px;transition:transform .1s ease;}
+.cal-cell:not(.empty):hover{transform:translateY(-2px);}
+.cal-cell.empty{background:transparent;border:none;}
+.cal-cell .d{font-size:10.5px;color:var(--muted);margin-bottom:6px;font-weight:600;}
+.cal-cell .count{font-size:19px;font-weight:800;}
+.cal-cell .target{font-size:10px;color:var(--muted);margin-top:2px;font-weight:600;}
+.cal-cell.status-ok{border-color:#a9ecd3;background:var(--green-bg);}
+.cal-cell.status-ok .count{color:var(--green);}
+.cal-cell.status-near{border-color:#ffe08a;background:#fff8e1;}
+.cal-cell.status-near .count{color:var(--amber);}
+.cal-cell.status-ng{border-color:#ffc4bd;background:var(--red-bg);}
+.cal-cell.status-ng .count{color:var(--red);}
+.cal-cell.status-none{border-color:var(--line);background:#f4f5f7;}
+.cal-cell.status-none .count{color:#9aa5c0;}
+.target-editor{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;}
+.target-editor .fg input{width:64px;}
+.save-note{font-size:11px;color:var(--muted);margin-left:6px;align-self:center;}
+.trend-chart{width:100%;height:240px;display:block;}
+#calMonthTabs button{border:2px solid var(--base);background:#fff;border-radius:12px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--accent);font-weight:700;}
+</style>
+</head>
+<body>
+
+<div id="passwordGate" style="position:fixed;inset:0;background:#eaf3ff;display:flex;align-items:center;justify-content:center;z-index:9999;font-family:inherit;">
+  <div style="background:#fff;padding:36px 40px;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,0.12);max-width:320px;width:90%;text-align:center;">
+    <div style="font-size:28px;margin-bottom:8px;">📅</div>
+    <div style="font-weight:700;font-size:16px;margin-bottom:16px;color:#333;">志村デンタルクリニック<br>予約カレンダー</div>
+    <input type="password" id="passwordInput" placeholder="パスワード" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #ccc;border-radius:8px;font-size:14px;margin-bottom:12px;" />
+    <button id="passwordSubmit" style="width:100%;padding:10px;border:none;border-radius:8px;background:#5b8def;color:#fff;font-weight:700;font-size:14px;cursor:pointer;">開く</button>
+    <div id="passwordError" style="color:#ff6f61;font-size:12px;margin-top:10px;display:none;">パスワードが違います</div>
+  </div>
+</div>
+<script>
+(function(){
+  const CORRECT_PASSWORD = "4646";
+  const gate = document.getElementById("passwordGate");
+  const input = document.getElementById("passwordInput");
+  const btn = document.getElementById("passwordSubmit");
+  const err = document.getElementById("passwordError");
+  function tryUnlock(){
+    if (input.value === CORRECT_PASSWORD){
+      sessionStorage.setItem("shimura_calendar_unlocked", "1");
+      gate.style.display = "none";
+    } else {
+      err.style.display = "block";
+    }
+  }
+  if (sessionStorage.getItem("shimura_calendar_unlocked") === "1"){
+    gate.style.display = "none";
+  }
+  btn.addEventListener("click", tryUnlock);
+  input.addEventListener("keydown", e => { if (e.key === "Enter") tryUnlock(); });
+})();
+</script>
+
+<main>
+  <div class="page-head">
+    <h1>📅 予約カレンダー</h1>
+    <div class="desc">曜日別の目標件数に対する日別実績を色分け表示します（先行3ヶ月分）</div>
+    <div class="period-badge" id="calPeriodBadge">—</div>
+  </div>
+
+  <div class="mock-note" id="loadingNote">データを読み込み中です…</div>
+
+  <div class="panel">
+    <h3>🎯 曜日別目標（クリニック全体）</h3>
+    <div class="target-editor" id="targetEditor"></div>
+    <span class="save-note">値を変えるとカレンダーの色分けにすぐ反映されます</span>
+  </div>
+
+  <div class="panel">
+    <div class="cal-controls">
+      <div id="calMonthTabs" style="display:flex;gap:8px;"></div>
+      <div class="legend">
+        <span><span class="dot ok"></span>達成</span>
+        <span><span class="dot near"></span>あと僅か</span>
+        <span><span class="dot ng"></span>未達</span>
+      </div>
+    </div>
+    <div class="mock-note" style="margin-bottom:12px;">📌 月別CSV（実績）がまだ無い月は、未来予約CSVをもとにした見込み件数を表示しています。日付をクリックするとDr・DH別の内訳が下に表示されます。</div>
+    <div class="cal-grid" id="calGrid"></div>
+  </div>
+
+  <div class="panel">
+    <h3>🔍 日別 Dr・DH内訳</h3>
+    <div class="mock-note" id="dayDetailNote">カレンダーの日付をクリックすると、その日の内訳が表示されます</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+      <div>
+        <div style="font-size:12.5px;font-weight:800;color:#152246;margin-bottom:8px;">🩺 Dr別</div>
+        <div id="dayDetailDr"></div>
+      </div>
+      <div>
+        <div style="font-size:12.5px;font-weight:800;color:#152246;margin-bottom:8px;">🦷 DH別</div>
+        <div id="dayDetailDh"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>🎯 Dr・DH別 予約目標（曜日別）</h3>
+    <div class="mock-note" style="margin-bottom:14px;">📌 ここで設定する人別目標は、上の「曜日別目標（クリニック全体）」とは連動しません。それぞれ独立に設定できます。値はこのページを開いている間だけ保持されます（再読み込みすると初期値0に戻ります）。</div>
+    <div style="font-size:12.5px;font-weight:800;color:#152246;margin:4px 0 10px;">🩺 Dr別</div>
+    <div id="drTargetEditor" style="margin-bottom:22px;"></div>
+    <div style="font-size:12.5px;font-weight:800;color:#152246;margin:4px 0 10px;">🦷 DH別</div>
+    <div id="dhTargetEditor"></div>
+  </div>
+
+  <div class="panel">
+    <h3>👤 個人別 予約カレンダー（<span id="personCalMonthLabel">—</span>）</h3>
+    <div class="mock-note" style="margin-bottom:14px;">📌 予約カレンダーの「個人版」です。選択した人の曜日別目標（上のエディタで設定した値）に対して、その人が担当した実績件数がどの程度達成しているかを日別に色分け表示します。</div>
+    <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;">
+      <div class="fg">
+        <label>役割</label>
+        <select id="personRoleSelect">
+          <option value="dr">Dr（担当医）</option>
+          <option value="dh">DH（担当DH）</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label>氏名</label>
+        <select id="personNameSelect"></select>
+      </div>
+      <div class="legend" style="margin-left:auto;">
+        <span><span class="dot ok"></span>達成</span>
+        <span><span class="dot near"></span>あと僅か（5件以内）</span>
+        <span><span class="dot ng"></span>未達（6件以上）</span>
+        <span><span class="dot none"></span>目標未設定</span>
+      </div>
+    </div>
+    <div class="cal-grid" id="personCalGrid"></div>
+  </div>
+
+  <div class="panel">
+    <h3>⏰ 時間帯別 来院件数</h3>
+    <div class="mock-note" style="margin-bottom:10px;">📌 予約開始時刻をもとに、来院履歴（全期間）を1時間単位で集計しています。混雑しやすい時間帯・空いている時間帯の把握にご活用ください。</div>
+    <svg class="trend-chart" id="hourlyChart" viewBox="0 0 760 240" style="width:100%;height:240px;display:block;"></svg>
+  </div>
+</main>
+
+<script>
+const GAS_URL = "https://script.google.com/macros/s/AKfycbwdSeIMaeaTP-nlwOiEnZsHIrEoMd_Ou8e3gAUvsoC-n_61KTp9RJ0uSEsl6tLyHhu6DA/exec";
+
+// ダッシュボードに表示するスタッフを、在籍中のメンバー（姓）だけに絞り込む。
+// 集計・計算はフィルタ対象外（全員分のデータで計算済みの値をそのまま使う）。
+const ALLOWED_STAFF = new Set([
+  "志村","岡本","江口","斉藤","桜田","野村","妹尾","伊藤","中田","阿部",
+  "小山","新谷","佐藤","千葉","松本","森","中村"
+]);
+function filterAllowed(names){
+  return (names || []).filter(n => ALLOWED_STAFF.has(n));
+}
+
+let CALENDAR = { months: [], daily: [], staffNames: { dr: [], dh: [] } };
+let DR = { staff: [] };
+let DH = { staff: [] };
+let HOURLY = [];
+
+const DOW_LABEL = ["日","月","火","水","木","金","土"];
+let TARGET = [56, 122, 109, 123, 108, 112, 119];
+let DR_TARGET = {};
+let DH_TARGET = {};
+let calMonthIndex = 0;
+let calSelectedDate = null;
+
+function calMonths(){
+  return (CALENDAR && CALENDAR.months && CALENDAR.months.length) ? CALENDAR.months : ["2026-07"];
+}
+function calDailyList(){
+  return (CALENDAR && CALENDAR.daily) ? CALENDAR.daily : [];
+}
+function calStaffNames(){
+  const raw = (CALENDAR && CALENDAR.staffNames) ? CALENDAR.staffNames : { dr: [], dh: [] };
+  return { dr: filterAllowed(raw.dr), dh: filterAllowed(raw.dh) };
+}
+
+const targetEditor = document.getElementById("targetEditor");
+function buildTargetEditor(){
+  targetEditor.innerHTML = "";
+  [1,2,3,4,5,6,0].forEach(dow=>{
+    const wrap = document.createElement("div");
+    wrap.className = "fg";
+    wrap.innerHTML = `<label>${DOW_LABEL[dow]}曜</label><input type="number" min="0" data-dow="${dow}" value="${TARGET[dow]}">`;
+    targetEditor.appendChild(wrap);
+  });
+  targetEditor.querySelectorAll("input").forEach(inp=>{
+    inp.addEventListener("input", ()=>{
+      TARGET[parseInt(inp.dataset.dow)] = parseInt(inp.value)||0;
+      renderCalendar();
+    });
+  });
+}
+
+function fullRosterNames(role){
+  const fromCalendar = role === "dh" ? calStaffNames().dh : calStaffNames().dr;
+  const rosterSource = role === "dh" ? (DH && DH.staff ? DH.staff : []) : (DR && DR.staff ? DR.staff : []);
+  const fromRoster = filterAllowed(rosterSource.map(s=>s.name).filter(n=>n && n!=="未指定" && n!=="未定"));
+  return Array.from(new Set([...fromCalendar, ...fromRoster]));
+}
+function ensureStaffTargets(){
+  fullRosterNames("dr").forEach(name => { if(!DR_TARGET[name]) DR_TARGET[name] = [0,0,0,0,0,0,0]; });
+  fullRosterNames("dh").forEach(name => { if(!DH_TARGET[name]) DH_TARGET[name] = [0,0,0,0,0,0,0]; });
+}
+function buildStaffTargetEditor(containerId, targetObj, names){
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!names.length){
+    el.innerHTML = `<div class="mock-note">対象データがありません</div>`;
+    return;
+  }
+  el.innerHTML = names.map(name => {
+    const inputs = [1,2,3,4,5,6,0].map(dow =>
+      `<div class="fg"><label>${DOW_LABEL[dow]}曜</label><input type="number" min="0" data-name="${name}" data-dow="${dow}" value="${targetObj[name][dow]}" style="width:52px;"></div>`
+    ).join("");
+    return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <div style="width:60px;flex-shrink:0;font-size:12.5px;font-weight:800;color:#152246;">${name}</div>
+      ${inputs}
+    </div>`;
+  }).join("");
+  el.querySelectorAll("input").forEach(inp => {
+    inp.addEventListener("input", ()=>{
+      targetObj[inp.dataset.name][parseInt(inp.dataset.dow)] = parseInt(inp.value)||0;
+      renderPersonCalendar();
+    });
+  });
+}
+function buildAllStaffTargetEditors(){
+  ensureStaffTargets();
+  buildStaffTargetEditor("drTargetEditor", DR_TARGET, fullRosterNames("dr"));
+  buildStaffTargetEditor("dhTargetEditor", DH_TARGET, fullRosterNames("dh"));
+  buildPersonSelectors();
+}
+
+function statusOf(count, target){
+  if(count>=target) return "ok";
+  if(target-count<=5) return "near";
+  return "ng";
+}
+
+function buildCalMonthTabs(){
+  const wrap = document.getElementById("calMonthTabs");
+  if (!wrap) return;
+  const months = calMonths();
+  if (calMonthIndex >= months.length) calMonthIndex = 0;
+  wrap.innerHTML = months.map((mKey,i)=>{
+    const [y,m] = mKey.split("-").map(Number);
+    const active = i===calMonthIndex;
+    return `<button data-idx="${i}" style="border:2px solid ${active?"var(--accent)":"var(--base)"};background:${active?"var(--accent)":"#fff"};color:${active?"#fff":"var(--accent)"};border-radius:12px;padding:6px 14px;font-size:13px;cursor:pointer;font-weight:700;">${y}年${m}月</button>`;
+  }).join("");
+  wrap.querySelectorAll("button").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      calMonthIndex = parseInt(btn.dataset.idx,10);
+      calSelectedDate = null;
+      renderCalendar();
+    });
+  });
+}
+
+function renderCalendar(){
+  buildCalMonthTabs();
+  const months = calMonths();
+  const monthKey = months[calMonthIndex] || months[0];
+  const [y,m] = monthKey.split("-").map(Number);
+  const badge = document.getElementById("calPeriodBadge");
+  if (badge) badge.textContent = `${y}年${m}月`;
+  const gapLabel = document.getElementById("personCalMonthLabel");
+  if (gapLabel) gapLabel.textContent = `${y}年${m}月`;
+
+  const grid = document.getElementById("calGrid");
+  grid.innerHTML = "";
+  DOW_LABEL.forEach(l=>{
+    const el=document.createElement("div"); el.className="cal-dow"; el.textContent=l; grid.appendChild(el);
+  });
+  const first = new Date(y, m-1, 1);
+  const firstDow = first.getDay();
+  const daysInMonth = new Date(y, m, 0).getDate();
+  for(let i=0;i<firstDow;i++){
+    const e=document.createElement("div"); e.className="cal-cell empty"; grid.appendChild(e);
+  }
+  const byDate = {};
+  calDailyList().forEach(r=>byDate[r.date]=r);
+  for(let d=1; d<=daysInMonth; d++){
+    const dateStr = `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    const dow = new Date(y, m-1, d).getDay();
+    const target = TARGET[dow];
+    const rec = byDate[dateStr];
+    const count = rec ? rec.count : undefined;
+    const cell = document.createElement("div");
+    if(count===undefined){
+      cell.className = "cal-cell";
+      cell.innerHTML = `<div class="d">${d}日（${DOW_LABEL[dow]}）</div><div class="count" style="color:#9ca3af;">休診</div>`;
+    } else {
+      const status = statusOf(count, target);
+      cell.className = `cal-cell status-${status}`;
+      cell.style.cursor = "pointer";
+      if (dateStr === calSelectedDate) cell.style.boxShadow = "0 0 0 3px #5b8def inset";
+      cell.innerHTML = `<div class="d">${d}日（${DOW_LABEL[dow]}）</div><div class="count">${count}件</div><div class="target">目標 ${target}件</div>`;
+      cell.addEventListener("click", ()=>{ calSelectedDate = dateStr; renderCalendar(); });
+    }
+    grid.appendChild(cell);
+  }
+  renderDayDetail();
+  renderPersonCalendar();
+}
+
+function staffBarsHtml(map){
+  const entries = Object.entries(map||{}).filter(([k])=>ALLOWED_STAFF.has(k)).sort((a,b)=>b[1]-a[1]);
+  if(!entries.length) return `<div style="font-size:12px;color:var(--muted);">データなし</div>`;
+  const maxN = Math.max(...entries.map(e=>e[1]));
+  return entries.map(([name,n])=>{
+    const w = Math.round(n/maxN*100);
+    return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:7px;font-size:12.5px;">
+      <div style="width:56px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</div>
+      <div style="flex:1;background:#eef1f5;border-radius:5px;overflow:hidden;height:12px;">
+        <div style="width:${w}%;background:#5b8def;height:100%;"></div>
+      </div>
+      <div style="width:40px;flex-shrink:0;color:#6b7fa3;text-align:right;">${n}件</div>
+    </div>`;
+  }).join("");
+}
+function renderDayDetail(){
+  const note = document.getElementById("dayDetailNote");
+  const drEl = document.getElementById("dayDetailDr");
+  const dhEl = document.getElementById("dayDetailDh");
+  if (!note || !drEl || !dhEl) return;
+  if (!calSelectedDate){
+    note.style.display = "block";
+    drEl.innerHTML = ""; dhEl.innerHTML = "";
+    return;
+  }
+  note.style.display = "none";
+  const rec = calDailyList().find(r=>r.date===calSelectedDate);
+  const [yy,mm,dd] = calSelectedDate.split("-").map(Number);
+  const dateLabel = `<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">${yy}年${mm}月${dd}日</div>`;
+  drEl.innerHTML = dateLabel + staffBarsHtml(rec ? rec.byDr : {});
+  dhEl.innerHTML = staffBarsHtml(rec ? rec.byDh : {});
+}
+
+function personRoleNames(role){
+  return fullRosterNames(role);
+}
+function personTargetObj(role){
+  return role === "dh" ? DH_TARGET : DR_TARGET;
+}
+function buildPersonSelectors(){
+  const roleSel = document.getElementById("personRoleSelect");
+  const nameSel = document.getElementById("personNameSelect");
+  if (!roleSel || !nameSel) return;
+  function fillNames(){
+    const names = personRoleNames(roleSel.value);
+    nameSel.innerHTML = names.length
+      ? names.map(n=>`<option value="${n}">${n}</option>`).join("")
+      : `<option value="">（対象者なし）</option>`;
+  }
+  fillNames();
+  roleSel.addEventListener("change", ()=>{ fillNames(); renderPersonCalendar(); });
+  nameSel.addEventListener("change", renderPersonCalendar);
+}
+function renderPersonCalendar(){
+  const grid = document.getElementById("personCalGrid");
+  const roleSel = document.getElementById("personRoleSelect");
+  const nameSel = document.getElementById("personNameSelect");
+  if (!grid || !roleSel || !nameSel) return;
+  const role = roleSel.value;
+  const name = nameSel.value;
+  const months = calMonths();
+  const monthKey = months[calMonthIndex] || months[0];
+  const [y,m] = monthKey.split("-").map(Number);
+
+  grid.innerHTML = "";
+  DOW_LABEL.forEach(l=>{
+    const el=document.createElement("div"); el.className="cal-dow"; el.textContent=l; grid.appendChild(el);
+  });
+  if (!name){
+    const e=document.createElement("div");
+    e.style.cssText = "grid-column:1/-1;padding:20px;text-align:center;color:var(--muted);font-size:12.5px;";
+    e.textContent = "対象データがありません";
+    grid.appendChild(e);
+    return;
+  }
+  const targetArr = personTargetObj(role)[name] || [0,0,0,0,0,0,0];
+  const byDate = {};
+  calDailyList().forEach(r=>byDate[r.date]=r);
+  const first = new Date(y, m-1, 1);
+  const firstDow = first.getDay();
+  const daysInMonth = new Date(y, m, 0).getDate();
+  for(let i=0;i<firstDow;i++){
+    const e=document.createElement("div"); e.className="cal-cell empty"; grid.appendChild(e);
+  }
+  for(let d=1; d<=daysInMonth; d++){
+    const dateStr = `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    const dow = new Date(y, m-1, d).getDay();
+    const rec = byDate[dateStr];
+    const map = rec ? (role==="dh" ? rec.byDh : rec.byDr) : null;
+    const count = map ? (map[name] || 0) : undefined;
+    const target = targetArr[dow];
+    const cell = document.createElement("div");
+    if (count===undefined){
+      cell.className = "cal-cell";
+      cell.innerHTML = `<div class="d">${d}日（${DOW_LABEL[dow]}）</div><div class="count" style="color:#9ca3af;">休診</div>`;
+    } else {
+      if (target === 0){
+        cell.className = "cal-cell status-none";
+        cell.innerHTML = `<div class="d">${d}日（${DOW_LABEL[dow]}）</div><div class="count">${count}件</div><div class="target">目標未設定</div>`;
+      } else {
+        const status = statusOf(count, target);
+        cell.className = `cal-cell status-${status}`;
+        cell.innerHTML = `<div class="d">${d}日（${DOW_LABEL[dow]}）</div><div class="count">${count}件</div><div class="target">目標 ${target}件</div>`;
+      }
+    }
+    grid.appendChild(cell);
+  }
+}
+
+function renderHourly(){
+  const svg = document.getElementById("hourlyChart");
+  if (!svg || !HOURLY || !HOURLY.length) return;
+  const W = svg.clientWidth || 760, H=240, padL=44, padR=24, padT=30, padB=36;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const plotW = W-padL-padR, plotH = H-padT-padB;
+  const maxN = Math.max(...HOURLY.map(h=>h.count), 1);
+  const n = HOURLY.length;
+  const bw = Math.min(plotW/n*0.6, 60);
+  let parts = [];
+  HOURLY.forEach((h,i)=>{
+    const cx = padL + (plotW/n)*(i+0.5);
+    const barH = (h.count/maxN)*plotH;
+    parts.push(`<rect x="${cx-bw/2}" y="${padT+plotH-barH}" width="${bw}" height="${barH}" fill="#5b8def" rx="3"/>`);
+    parts.push(`<text x="${cx}" y="${H-18}" font-size="11" fill="#5b6472" text-anchor="middle">${h.label}</text>`);
+    parts.push(`<text x="${cx}" y="${padT+plotH-barH-8}" font-size="11" font-weight="700" fill="#2f5fc4" text-anchor="middle">${h.count.toLocaleString()}件</text>`);
+  });
+  svg.innerHTML = parts.join("");
+}
+window.addEventListener("resize", () => renderHourly());
+
+async function init(){
+  buildTargetEditor();
+  try{
+    const res = await fetch(GAS_URL);
+    const data = await res.json();
+    CALENDAR = data.CALENDAR || CALENDAR;
+    DR = data.DR || DR;
+    DH = data.DH || DH;
+    HOURLY = data.HOURLY || HOURLY;
+    const note = document.getElementById("loadingNote");
+    if (note) note.style.display = "none";
+  } catch(e){
+    const note = document.getElementById("loadingNote");
+    if (note){ note.textContent = "データの取得に失敗しました。時間をおいて再度お試しください。"; }
+    console.error(e);
+  }
+  buildAllStaffTargetEditors();
+  renderCalendar();
+  renderHourly();
+}
+init();
+</script>
+</body>
+</html>
