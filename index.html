@@ -7,7 +7,7 @@
 <p id="info">ログイン画面に移動しています。</p><a id="link" hidden>ログイン画面を開く</a></main>
 <script>
 // 管理者がデプロイ後、下の引用符の中に /exec で終わるウェブアプリURLだけを設定します。
-const GAS_URL = ''
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwdSeIMaeaTP-nlwOiEnZsHIrEoMd_Ou8e3gAUvsoC-n_61KTp9RJ0uSEsl6tLyHhu6DA/exec'
 if(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(GAS_URL)){
  const link=document.getElementById('link');link.href=GAS_URL;link.hidden=false;location.replace(GAS_URL)
 }else document.getElementById('info').textContent='接続先が未設定です。管理者が index.html の GAS_URL にウェブアプリのURLを設定してください。'
